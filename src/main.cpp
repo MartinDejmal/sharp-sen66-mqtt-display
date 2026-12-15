@@ -28,6 +28,7 @@
 #include "config.h"
 #include "WifiProvisioning.h"
 #include "DisplayDashboard.h"
+#include "ota_client/OtaClient.h"
 
 #define FW_VERSION "2.2.1"
 
@@ -874,6 +875,9 @@ bool otaAllowedNow() {
 
 String otaError;
 bool otaInProgress = false;
+bool otaFileSeen = false;
+bool otaIgnorePart = false;
+bool otaUploadSucceeded = false;
 
 void drawOtaScreen(const char* msg) {
   displayOverride = true;
@@ -892,8 +896,12 @@ void handleOtaUpload() {
 
   switch (up.status) {
     case UPLOAD_FILE_START:
+      // WebServer parses multipart requests synchronously. Extra file parts
+      // must not take over the writer or change the first part's outcome.
+      otaIgnorePart = otaFileSeen;
+      if (otaIgnorePart) return;
+      otaFileSeen = true;
       otaError = "";
-      otaInProgress = false;
       if (!otaAllowedNow()) {
         otaError = "OTA je dostupne jen pri pripojeni k Wi-Fi";
         return;
@@ -914,21 +922,35 @@ void handleOtaUpload() {
         return;
       }
       otaInProgress = true;
+#ifdef OTA_CHECK_ONLY
+      ota::manualBegin();
+#endif
       break;
 
     case UPLOAD_FILE_WRITE:
-      if (!otaInProgress) return;
+      if (otaIgnorePart || !otaInProgress) return;
       if (Update.write(up.buf, up.currentSize) != up.currentSize) {
         otaError = String("Zapis selhal: ") + Update.errorString();
         Update.abort();
         otaInProgress = false;
+#ifdef OTA_CHECK_ONLY
+        ota::manualEnd(false);
+#endif
+      } else {
+#ifdef OTA_CHECK_ONLY
+        ota::manualWrite(up.buf, up.currentSize);
+#endif
       }
       break;
 
     case UPLOAD_FILE_END:
-      if (!otaInProgress) return;
+      if (otaIgnorePart || !otaInProgress) return;
       otaInProgress = false;
-      if (!Update.end(true)) {
+      otaUploadSucceeded = Update.end(true);
+#ifdef OTA_CHECK_ONLY
+      ota::manualEnd(otaUploadSucceeded);
+#endif
+      if (!otaUploadSucceeded) {
         otaError = String("Overeni firmware selhalo: ") + Update.errorString();
       } else {
         Serial.printf("OTA: prijato %u B, firmware overen\n", (unsigned)up.totalSize);
@@ -937,7 +959,11 @@ void handleOtaUpload() {
 
     case UPLOAD_FILE_ABORTED:
     default:
+      if (otaIgnorePart) return;
       if (otaInProgress) Update.abort();
+#ifdef OTA_CHECK_ONLY
+      ota::manualEnd(false);
+#endif
       otaInProgress = false;
       otaError = "Prenos byl prerusen";
       break;
@@ -951,7 +977,7 @@ void handleOtaDone() {
   }
   if (requireAuth()) return;
 
-  if (otaError.length() || !Update.isFinished()) {
+  if (!otaFileSeen || otaError.length() || !otaUploadSucceeded) {
     const String msg = otaError.length() ? otaError : String("Firmware nebyl prijat");
     Serial.printf("OTA: CHYBA - %s\n", msg.c_str());
     displayOverride = false;  // zpet na dashboard
@@ -1382,6 +1408,9 @@ void setup() {
   delay(2000);
 
   Serial.println("\n=== SETUP HOTOV ===\n");
+#ifdef OTA_CHECK_ONLY
+  ota::begin();
+#endif
 }
 
 // =============================================
@@ -1392,7 +1421,17 @@ void loop() {
   const unsigned long now = millis();
 
   wifiProvisioning.process();
+  otaFileSeen = false;
+  otaUploadSucceeded = false;
   webServer.handleClient();
+  if (otaInProgress) {
+    // An incomplete request cannot leave ownership of Update behind.
+    Update.abort();
+    otaInProgress = false;
+#ifdef OTA_CHECK_ONLY
+    ota::manualEnd(false);
+#endif
+  }
 
   if (wifiProvisioning.getState() == WIFI_STA_CONNECTED && !mqtt.connected()) {
     if (now - lastMqttReconnect > MQTT_RECONNECT_INTERVAL) {
@@ -1451,5 +1490,8 @@ void loop() {
     }
   }
 
+#ifdef OTA_CHECK_ONLY
+  ota::tick(millis(), otaAllowedNow(), otaInProgress);
+#endif
   delay(10);
 }

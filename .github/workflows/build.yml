@@ -49,6 +49,18 @@ jobs:
       - name: Test display rendering and font coverage
         run: python scripts/test_display.py
 
+      - name: Test OTA manifest and check-in policy
+        run: python scripts/test_ota.py
+
+      - name: Build opt-in OTA CHECK_ONLY firmware
+        run: |
+          mkdir -p .pio
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+            -nodes -days 1 -subj /CN=ota-ci-build-only \
+            -keyout "$RUNNER_TEMP/ota-ci.key" -out .pio/ota.myslenka.net.crt
+          pio run -e esp32-c3-devkitm-1-check-only
+          test "$(stat -c %s .pio/build/esp32-c3-devkitm-1-check-only/firmware.bin)" -le "$OTA_SLOT_SIZE"
+
       - name: Check firmware fits the OTA slot
         run: |
           size=$(stat -c %s "$BUILD_DIR/firmware.bin")
