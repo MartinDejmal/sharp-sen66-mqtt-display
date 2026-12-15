@@ -171,6 +171,8 @@ Nahrání nového firmware přes síť - viz [Aktualizace firmware](#aktualizace
 
 ## Aktualizace firmware
 
+Volitelný [pilot OTA API v1](docs/ota-check-only.md) ověřuje nabídky v režimu `CHECK_ONLY`. Ve výchozím sestavení je klient vypnutý.
+
 Každé vydání na [GitHub Releases](https://github.com/VladaWaas/VladaWaas-sharp-sen66-mqtt-display2/releases) obsahuje dva hotové soubory, které sestavuje GitHub Actions:
 
 | Soubor | K čemu | Konfigurace |

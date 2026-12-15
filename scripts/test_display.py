@@ -24,7 +24,8 @@ def main():
     # Use the exact bundled numeric font without compiling the entire font catalog
     # on the host. The firmware links this same definition from the library.
     font_name = 'u8g2_font_logisoso34_tn'
-    font_source = (lib / 'u8g2_fonts.c').read_text()
+    # Upstream font comments can contain bytes outside UTF-8.
+    font_source = (lib / 'u8g2_fonts.c').read_text(encoding='latin-1')
     definition = re.search(r'const uint8_t ' + font_name + r'\[.*?;\n', font_source, re.S)
     if not definition:
         raise SystemExit('Numeric font missing from the installed U8g2 library.')

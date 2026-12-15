@@ -172,6 +172,8 @@ Uploading new firmware over the network - see [Firmware updates](#firmware-updat
 
 ## Firmware updates
 
+The optional [OTA API v1 pilot](docs/ota-check-only.md) checks for firmware offers in `CHECK_ONLY` mode. The default firmware build ships with this client off.
+
 Every release on [GitHub Releases](https://github.com/VladaWaas/VladaWaas-sharp-sen66-mqtt-display2/releases) contains two ready-made files built by GitHub Actions:
 
 | File | Purpose | Configuration |
